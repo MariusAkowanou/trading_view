@@ -20,5 +20,5 @@ services:
       # Évite de surcharger les caches du conteneur avec ceux de l'hôte
       - /app/__pycache__
       # Repo tradingview-mcp monté depuis l'hôte Windows
-      - C:\Users\HP\tradingview-mcp:/tradingview-mcp
+      - C:\Users\HP\Desktop\tradingview-mcp:/tradingview-mcp
     restart: unless-stopped

@@ -88,6 +88,14 @@ def init_db():
         if existing["c"] == 0:
             conn.execute("INSERT INTO account (balance, note) VALUES (10.0, 'Capital initial')")
         conn.commit()
+    # Expirer automatiquement tous les signaux ACTIFS de plus de 24h
+    with get_db() as conn:
+        conn.execute("""
+            UPDATE signals SET status='EXPIRED'
+            WHERE status='ACTIVE'
+            AND created_at < datetime('now', '-24 hours')
+        """)
+        conn.commit()
     print("[DB] Base de données initialisée ✓")
 
 # ─────────────────────────────────────────────
@@ -189,18 +197,31 @@ def api_analyze():
     pair      = data.get("pair", "EURUSD")
     timeframe = data.get("timeframe", "H1")
 
-    # 1. Tenter de lire les données depuis TradingView MCP
-    chart_data = tv.get_ohlcv(pair, timeframe)
+    # 1. Tenter de lire les données depuis TradingView MCP (300 bougies)
+    chart_data = tv.get_ohlcv(pair, timeframe, bars=300)
+    data_source = "live"
 
     if not chart_data:
         # Fallback : données simulées réalistes pour démo
         chart_data = analyzer.generate_demo_data(pair)
+        data_source = "demo"
 
-    # 2. Détecter les patterns
-    signals = analyzer.detect_all(chart_data, pair, timeframe)
+    # 2. Détecter les patterns + niveaux S/R
+    signals   = analyzer.detect_all(chart_data, pair, timeframe)
+    sr_levels = analyzer.get_sr_levels(chart_data, pair)
 
-    # 3. Sauvegarder les signaux en DB
+    # 3. Dessiner les patterns sur le graphique TradingView (Pine Script)
+    pine_drawn = False
+    if data_source == "live":
+        pine_drawn = tv.draw_patterns_on_chart(signals, sr_levels, pair, timeframe)
+
+    # 4. Sauvegarder les signaux en DB
     with get_db() as conn:
+        # Expirer les anciens signaux ACTIVE de cette paire/timeframe
+        conn.execute("""
+            UPDATE signals SET status='EXPIRED'
+            WHERE status='ACTIVE' AND pair=? AND timeframe=?
+        """, (pair, timeframe))
         for s in signals:
             conn.execute("""
                 INSERT INTO signals
@@ -210,14 +231,72 @@ def api_analyze():
             """, (s["pair"], s["timeframe"], s["pattern"], s["direction"],
                   s["entry"], s["sl"], s["tp1"], s["tp2"],
                   s["pips_risk"], s["confidence"], s["description"]))
-        # Sauvegarder snapshot
+        # Sauvegarder snapshot (100 dernières bougies)
+        candle_dicts = [
+            {"open": c.open, "high": c.high, "low": c.low,
+             "close": c.close, "volume": c.volume, "ts": c.ts}
+            for c in chart_data[-100:]
+        ]
         conn.execute("""
             INSERT INTO chart_snapshots (pair, timeframe, data)
             VALUES (?,?,?)
-        """, (pair, timeframe, json.dumps(chart_data[-20:])))  # 20 dernières bougies
+        """, (pair, timeframe, json.dumps(candle_dicts)))
         conn.commit()
 
-    return jsonify({"status": "ok", "signals": signals, "candles_analyzed": len(chart_data)})
+    # Retirer les coords du JSON public (trop verbeux)
+    signals_out = [{k: v for k, v in s.items() if k != "coords"} for s in signals]
+
+    # Envoyer les 80 dernières bougies au frontend pour le mini-chart
+    candles_out = [
+        {"open": c.open, "high": c.high, "low": c.low,
+         "close": c.close, "ts": c.ts}
+        for c in chart_data[-80:]
+    ]
+
+    return jsonify({
+        "status"          : "ok",
+        "signals"         : signals_out,
+        "candles"         : candles_out,   # bougies réelles pour le mini-chart
+        "candles_analyzed": len(chart_data),
+        "data_source"     : data_source,   # "live" ou "demo"
+        "pine_drawn"      : pine_drawn,    # True si patterns dessinés sur TV
+        "sr_levels"       : sr_levels[:8], # top 8 niveaux S/R
+    })
+
+# ─────────────────────────────────────────────
+#  API — DIAGNOSTIC MCP / TRADINGVIEW
+# ─────────────────────────────────────────────
+
+@app.route("/api/debug/tv")
+def api_debug_tv():
+    """
+    Rapport de diagnostic complet pour comprendre pourquoi le MCP
+    ne récupère pas les données TradingView en live.
+    Ouvrir : http://localhost:5000/api/debug/tv
+    """
+    report = tv.diagnose()
+    return jsonify(report)
+
+@app.route("/api/debug/mcp-source")
+def api_debug_mcp_source():
+    """Lit et retourne le code source des fichiers clés du repo MCP."""
+    import os
+    mcp_dir = os.environ.get("TV_MCP_DIR", "/tradingview-mcp")
+    result = {}
+    files_to_read = [
+        "src/connection.js",
+        "src/cli/index.js",
+        "src/wait.js",
+        "package.json",
+    ]
+    for f in files_to_read:
+        path = os.path.join(mcp_dir, f)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                result[f] = fh.read(4000)
+        except Exception as e:
+            result[f] = f"ERROR: {e}"
+    return jsonify(result)
 
 # ─────────────────────────────────────────────
 #  API — SIGNAUX
@@ -237,6 +316,44 @@ def api_signals():
         params.append(limit)
         rows = conn.execute(q, params).fetchall()
     return jsonify([dict(r) for r in rows])
+
+@app.route("/api/signals/clear", methods=["POST"])
+def clear_signals():
+    """Expire tous les signaux actifs — utile pour repartir propre après changement de mode."""
+    pair = request.get_json(silent=True, force=True) or {}
+    pair = pair.get("pair")
+    with get_db() as conn:
+        if pair:
+            conn.execute("UPDATE signals SET status='EXPIRED' WHERE status='ACTIVE' AND pair=?", (pair,))
+        else:
+            conn.execute("UPDATE signals SET status='EXPIRED' WHERE status='ACTIVE'")
+        conn.commit()
+    return jsonify({"status": "ok", "message": "Signaux expirés"})
+
+@app.route("/api/quote")
+def api_quote():
+    """Prix live depuis TradingView (si connecté) ou dernier prix connu en DB."""
+    pair = request.args.get("pair", "GBPUSD")
+    # Essayer d'obtenir le prix live via MCP
+    quote = tv.get_quote(pair)
+    if quote:
+        return jsonify({"source": "live", "pair": pair, "quote": quote})
+    # Fallback : dernier snapshot en DB
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT data FROM chart_snapshots
+            WHERE pair=? ORDER BY id DESC LIMIT 1
+        """, (pair,)).fetchone()
+    if row:
+        try:
+            bars = json.loads(row["data"])
+            if bars:
+                last = bars[-1]
+                return jsonify({"source": "snapshot", "pair": pair,
+                                "price": last.get("close"), "ts": last.get("ts")})
+        except Exception:
+            pass
+    return jsonify({"source": "none", "pair": pair, "price": None})
 
 @app.route("/api/signals/<int:signal_id>/expire", methods=["POST"])
 def expire_signal(signal_id):

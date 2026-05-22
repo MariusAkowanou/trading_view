@@ -663,8 +663,28 @@ async function runAnalysis() {
     currentSignals = data.signals;
     renderSignals(data.signals);
     document.getElementById("chartPair").textContent = `${pair} ${tf}`;
-    showToast(`${data.signals.length} signal(s) détecté(s) sur ${data.candles_analyzed} bougies`, "success");
-    drawDemoChart(pair);
+
+    // ── Afficher les bougies réelles reçues depuis le backend ──
+    if (data.candles && data.candles.length > 0) {
+      currentCandles = data.candles;
+      renderChart(data.candles);
+      // Mettre à jour le prix depuis la dernière bougie réelle
+      const last = data.candles[data.candles.length - 1];
+      const prev = data.candles[data.candles.length - 2] || last;
+      const isJpy = pair.includes("JPY");
+      const digits = isJpy ? 3 : 5;
+      const chg = ((last.close - prev.close) / prev.close * 100);
+      document.getElementById("chartPrice").textContent = last.close.toFixed(digits);
+      document.getElementById("chartChange").innerHTML =
+        `<span class="${chg >= 0 ? 'change-up' : 'change-down'}">${chg >= 0 ? '+' : ''}${chg.toFixed(3)}%</span>`;
+    } else {
+      // Fallback demo si aucune bougie reçue
+      drawDemoChart(pair);
+    }
+
+    const src = data.data_source === "live" ? "📡 Live" : "🔴 Démo";
+    const pine = data.pine_drawn ? " · Dessiné sur TV ✓" : "";
+    showToast(`${src}${pine} — ${data.signals.length} signal(s) sur ${data.candles_analyzed} bougies`, "success");
   } catch(e) {
     showToast("Erreur d'analyse : " + e.message, "error");
   }
