@@ -1,0 +1,24 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: forex-ai-dashboard:latest
+    container_name: forex_ai_dashboard
+    ports:
+      - "5000:5000"
+    environment:
+      - TV_CDP_HOST=host.docker.internal
+      - TV_CDP_PORT=9222
+      # Chemin dans le conteneur si le repo MCP est monté
+      - TV_MCP_DIR=/tradingview-mcp
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Monte le dossier courant pour persister trading.db et permettre les modifications à chaud
+      - .:/app
+      # Évite de surcharger les caches du conteneur avec ceux de l'hôte
+      - /app/__pycache__
+      # Repo tradingview-mcp monté depuis l'hôte Windows
+      - C:\Users\HP\tradingview-mcp:/tradingview-mcp
+    restart: unless-stopped

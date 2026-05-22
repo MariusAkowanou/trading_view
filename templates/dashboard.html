@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title> Forex Dashboard — $10 → $1000</title>
+<style>
+/* ══════════════════════════════════════════════
+   RESET & VARIABLES
+══════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg0    : #0a0e1a;
+  --bg1    : #111827;
+  --bg2    : #1a2236;
+  --bg3    : #232f45;
+  --border : #2a3a55;
+  --text   : #e2e8f0;
+  --muted  : #64748b;
+  --green  : #10b981;
+  --red    : #ef4444;
+  --blue   : #3b82f6;
+  --gold   : #f59e0b;
+  --purple : #8b5cf6;
+  --cyan   : #06b6d4;
+  --font   : 'Segoe UI', system-ui, sans-serif;
+  --mono   : 'Cascadia Code', 'Fira Code', monospace;
+}
+
+body {
+  background: var(--bg0);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ══════════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════════ */
+.header {
+  background: var(--bg1);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+.header-left { display: flex; align-items: center; gap: 16px; }
+.logo { font-size: 18px; font-weight: 700; color: var(--gold); letter-spacing: -0.5px; }
+.logo span { color: var(--green); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.status-dot.connected { background: var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.tv-status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+
+.header-right { display: flex; align-items: center; gap: 12px; }
+.balance-display {
+  background: var(--bg2); border: 1px solid var(--border);
+  padding: 6px 14px; border-radius: 8px; text-align: center;
+}
+.balance-display .label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+.balance-display .amount { font-size: 20px; font-weight: 700; color: var(--gold); font-family: var(--mono); }
+.progress-mini {
+  background: var(--bg2); border: 1px solid var(--border);
+  padding: 6px 14px; border-radius: 8px;
+}
+.progress-bar {
+  width: 160px; height: 6px; background: var(--bg3);
+  border-radius: 3px; overflow: hidden; margin-top: 4px;
+}
+.progress-fill {
+  height: 100%; background: linear-gradient(90deg, var(--green), var(--gold));
+  border-radius: 3px; transition: width 0.5s;
+}
+
+/* ══════════════════════════════════════════════
+   LAYOUT
+══════════════════════════════════════════════ */
+.container { display: grid; grid-template-columns: 280px 1fr 300px; gap: 0; height: calc(100vh - 49px); }
+
+/* ── COLONNE GAUCHE : Signaux ── */
+.col-signals {
+  background: var(--bg1);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.col-center {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.col-right {
+  background: var(--bg1);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ══════════════════════════════════════════════
+   SECTIONS COMMUNES
+══════════════════════════════════════════════ */
+.section-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg2);
+  flex-shrink: 0;
+}
+.section-title {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.8px; color: var(--muted);
+}
+.section-body { overflow-y: auto; flex: 1; padding: 10px; }
+.section-body::-webkit-scrollbar { width: 4px; }
+.section-body::-webkit-scrollbar-track { background: transparent; }
+.section-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ══════════════════════════════════════════════
+   PANNEAU ANALYSE — TOP
+══════════════════════════════════════════════ */
+.analyze-bar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 14px;
+  display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0;
+}
+.analyze-bar select {
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); padding: 5px 10px; border-radius: 6px;
+  font-size: 12px; cursor: pointer;
+}
+.btn {
+  padding: 5px 14px; border-radius: 6px; border: none;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-primary { background: var(--blue); color: white; }
+.btn-primary:hover { background: #2563eb; }
+.btn-green  { background: var(--green); color: white; }
+.btn-green:hover { background: #059669; }
+.btn-red    { background: var(--red); color: white; }
+.btn-sm     { padding: 3px 8px; font-size: 11px; }
+.btn-ghost  { background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--border); }
+
+/* ══════════════════════════════════════════════
+   CARTE SIGNAL
+══════════════════════════════════════════════ */
+.signal-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px; margin-bottom: 8px;
+  transition: border-color 0.2s;
+}
+.signal-card:hover { border-color: var(--blue); }
+.signal-card.long { border-left: 3px solid var(--green); }
+.signal-card.short { border-left: 3px solid var(--red); }
+
+.signal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.signal-pattern {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.signal-pair { font-size: 11px; color: var(--muted); }
+.confidence-badge {
+  font-size: 10px; font-weight: 700; padding: 2px 7px;
+  border-radius: 20px; font-family: var(--mono);
+}
+.conf-high { background: rgba(16,185,129,0.15); color: var(--green); }
+.conf-med  { background: rgba(245,158,11,0.15); color: var(--gold); }
+.conf-low  { background: rgba(100,116,139,0.15); color: var(--muted); }
+
+.signal-direction {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; padding: 2px 8px;
+  border-radius: 4px; margin-bottom: 6px;
+}
+.direction-long  { background: rgba(16,185,129,0.15); color: var(--green); }
+.direction-short { background: rgba(239,68,68,0.15);  color: var(--red); }
+
+.signal-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
+.level-item { background: var(--bg3); border-radius: 4px; padding: 4px 7px; }
+.level-label { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+.level-value { font-size: 12px; font-family: var(--mono); font-weight: 600; }
+.level-entry { color: var(--blue); }
+.level-sl    { color: var(--red); }
+.level-tp    { color: var(--green); }
+.level-risk  { color: var(--gold); }
+
+.signal-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+.signal-actions { display: flex; gap: 6px; margin-top: 8px; }
+
+/* ══════════════════════════════════════════════
+   CHART CANVAS
+══════════════════════════════════════════════ */
+.chart-wrap {
+  flex: 1; position: relative; background: var(--bg0); overflow: hidden;
+}
+canvas#chart { width: 100%; height: 100%; display: block; }
+.chart-overlay {
+  position: absolute; top: 10px; right: 14px;
+  font-family: var(--mono); font-size: 11px; text-align: right;
+  pointer-events: none;
+}
+.chart-price { font-size: 22px; font-weight: 700; color: var(--text); }
+.chart-change { font-size: 12px; }
+.change-up   { color: var(--green); }
+.change-down { color: var(--red); }
+
+/* ══════════════════════════════════════════════
+   SECTION BAS — CALCULATEUR & ROADMAP
+══════════════════════════════════════════════ */
+.bottom-panel {
+  border-top: 1px solid var(--border);
+  background: var(--bg1);
+  flex-shrink: 0;
+  display: grid; grid-template-columns: 1fr 1fr;
+}
+.calc-section { padding: 12px 14px; border-right: 1px solid var(--border); }
+.roadmap-section { padding: 12px 14px; }
+
+.calc-title {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.8px; color: var(--muted); margin-bottom: 10px;
+}
+.calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.calc-input-group { display: flex; flex-direction: column; gap: 3px; }
+.calc-label { font-size: 10px; color: var(--muted); }
+.calc-input {
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); padding: 5px 8px; border-radius: 5px;
+  font-family: var(--mono); font-size: 12px;
+}
+.calc-result {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px; margin-top: 10px;
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+}
+.calc-result-item .r-label { font-size: 10px; color: var(--muted); }
+.calc-result-item .r-value { font-size: 14px; font-weight: 700; font-family: var(--mono); }
+
+/* ══════════════════════════════════════════════
+   TRADES RÉCENTS
+══════════════════════════════════════════════ */
+.trade-row {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 8px 10px; margin-bottom: 6px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.trade-pair { font-weight: 700; font-size: 12px; }
+.trade-dir  { font-size: 10px; padding: 1px 6px; border-radius: 3px; }
+.trade-pnl  { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+.pnl-win  { color: var(--green); }
+.pnl-loss { color: var(--red); }
+.pnl-open { color: var(--blue); }
+
+/* ══════════════════════════════════════════════
+   ROADMAP TABLE
+══════════════════════════════════════════════ */
+.roadmap-mini {
+  font-size: 10px; font-family: var(--mono);
+  display: grid; grid-template-columns: 40px 45px 60px 55px;
+  gap: 3px; max-height: 100px; overflow-y: auto; margin-top: 6px;
+}
+.roadmap-mini .hdr { color: var(--muted); font-weight: 600; font-size: 9px; }
+.roadmap-mini .win { color: var(--green); }
+.roadmap-mini .loss { color: var(--red); }
+
+/* ══════════════════════════════════════════════
+   STATS SIDEBAR
+══════════════════════════════════════════════ */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px; text-align: center;
+}
+.stat-value { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat-label { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* ══════════════════════════════════════════════
+   MODAL
+══════════════════════════════════════════════ */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.7); z-index: 200;
+  align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg1); border: 1px solid var(--border);
+  border-radius: 12px; padding: 24px; width: 400px; max-width: 95vw;
+}
+.modal h3 { font-size: 16px; margin-bottom: 16px; }
+.modal-grid { display: grid; gap: 12px; }
+.modal-field { display: flex; flex-direction: column; gap: 4px; }
+.modal-label { font-size: 11px; color: var(--muted); }
+.modal-input {
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); padding: 8px 12px; border-radius: 7px; font-size: 13px;
+}
+.modal-actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+
+/* ══════════════════════════════════════════════
+   TOASTS
+══════════════════════════════════════════════ */
+.toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 300; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 16px; font-size: 12px;
+  animation: slideIn 0.3s; max-width: 280px;
+}
+.toast.success { border-left: 3px solid var(--green); }
+.toast.error   { border-left: 3px solid var(--red); }
+.toast.info    { border-left: 3px solid var(--blue); }
+@keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+
+/* ══════════════════════════════════════════════
+   RISQUE AVERTISSEMENT
+══════════════════════════════════════════════ */
+.risk-warning {
+  background: rgba(245,158,11,0.08);
+  border: 1px solid rgba(245,158,11,0.3);
+  border-radius: 8px; padding: 10px; margin: 8px 0;
+  font-size: 11px; color: var(--gold); line-height: 1.5;
+}
+.risk-warning strong { display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════
+     HEADER
+════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-left">
+    <div class="logo">📊 Forex<span>AI</span></div>
+    <div class="tv-status">
+      <div class="status-dot" id="tvDot"></div>
+      <span id="tvStatusText">Vérification TradingView…</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="balance-display">
+      <div class="label">Capital</div>
+      <div class="amount" id="balanceDisplay">${{ "%.2f"|format(balance) }}</div>
+    </div>
+    <div class="progress-mini">
+      <div class="label" style="font-size:10px;color:var(--muted);">Progression vers $1000</div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width:{{ [balance/10, 100]|min }}%"></div>
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-top:2px;" id="progressPct">
+        {{ "%.1f"|format(balance/10) }}% — Objectif : $1 000
+      </div>
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="showUpdateBalance()">⚙ Maj Capital</button>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════
+     MAIN LAYOUT
+════════════════════════════════════════ -->
+<div class="container">
+
+  <!-- ── COLONNE GAUCHE : Signaux ── -->
+  <aside class="col-signals">
+    <div class="section-header">
+      <span class="section-title">🔔 Signaux Actifs</span>
+      <button class="btn btn-primary btn-sm" onclick="runAnalysis()">▶ Analyser</button>
+    </div>
+    <div class="analyze-bar">
+      <select id="pairSelect">
+        <option value="EURUSD">EUR/USD</option>
+        <option value="GBPUSD">GBP/USD</option>
+        <option value="USDJPY">USD/JPY</option>
+        <option value="USDCAD">USD/CAD</option>
+        <option value="AUDUSD">AUD/USD</option>
+      </select>
+      <select id="tfSelect">
+        <option value="M15">M15</option>
+        <option value="H1" selected>H1</option>
+        <option value="H4">H4</option>
+        <option value="D1">D1</option>
+      </select>
+    </div>
+    <div class="section-body" id="signalsList">
+      <div style="color:var(--muted);text-align:center;padding:30px 0;font-size:12px;">
+        Clique sur <strong>▶ Analyser</strong><br>pour détecter les patterns
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── COLONNE CENTRE ── -->
+  <div class="col-center">
+    <!-- Chart -->
+    <div class="chart-wrap" id="chartWrap">
+      <canvas id="chart"></canvas>
+      <div class="chart-overlay">
+        <div class="chart-price" id="chartPrice">—</div>
+        <div class="chart-change" id="chartChange"></div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px;" id="chartPair">EUR/USD H1</div>
+      </div>
+    </div>
+
+    <!-- Panneau bas : calculateur + roadmap -->
+    <div class="bottom-panel">
+      <!-- Calculateur de position -->
+      <div class="calc-section">
+        <div class="calc-title">🧮 Calculateur de Position</div>
+        <div class="calc-grid">
+          <div class="calc-input-group">
+            <label class="calc-label">Risque par trade</label>
+            <select class="calc-input" id="riskPct" onchange="calcPosition()">
+              <option value="2">2% (Prudent)</option>
+              <option value="5" selected>5% (Modéré)</option>
+              <option value="10">10% (Agressif)</option>
+            </select>
+          </div>
+          <div class="calc-input-group">
+            <label class="calc-label">Stop Loss (pips)</label>
+            <input type="number" class="calc-input" id="slPips" value="20" min="5" max="200" onchange="calcPosition()">
+          </div>
+          <div class="calc-input-group">
+            <label class="calc-label">Paire</label>
+            <select class="calc-input" id="calcPair" onchange="calcPosition()">
+              <option value="EURUSD">EUR/USD</option>
+              <option value="GBPUSD">GBP/USD</option>
+              <option value="USDJPY">USD/JPY</option>
+            </select>
+          </div>
+          <div class="calc-input-group">
+            <label class="calc-label">R:R Ratio</label>
+            <select class="calc-input" id="rrRatio">
+              <option value="2">1:2</option>
+              <option value="3" selected>1:3</option>
+            </select>
+          </div>
+        </div>
+        <div class="calc-result" id="calcResult">
+          <div class="calc-result-item">
+            <div class="r-label">Lot Size</div>
+            <div class="r-value" id="rLotSize" style="color:var(--blue)">—</div>
+          </div>
+          <div class="calc-result-item">
+            <div class="r-label">Risque $</div>
+            <div class="r-value" id="rRiskUsd" style="color:var(--red)">—</div>
+          </div>
+          <div class="calc-result-item">
+            <div class="r-label">TP Pips</div>
+            <div class="r-value" id="rTpPips" style="color:var(--green)">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Roadmap $10 → $1000 -->
+      <div class="roadmap-section">
+        <div class="calc-title">🏆 Roadmap $10 → $1 000</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <span style="font-size:11px;color:var(--muted);">Trades estimés :</span>
+          <strong id="roadmapTrades" style="color:var(--gold);font-family:var(--mono);">—</strong>
+          <button class="btn btn-ghost btn-sm" onclick="loadRoadmap()">Calculer</button>
+        </div>
+        <div class="risk-warning">
+          <strong>⚠️ Avertissement Risque</strong>
+          $10→$1000 en 1 mois = risque extrême. Chaque trade peut effacer votre capital.
+          Utilisez les calculs ci-dessus et ne dépassez jamais votre risque par trade.
+        </div>
+        <div class="roadmap-mini" id="roadmapTable">
+          <span class="hdr">#</span>
+          <span class="hdr">Résultat</span>
+          <span class="hdr">Gain/Perte</span>
+          <span class="hdr">Capital</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COLONNE DROITE : Stats + Trades ── -->
+  <aside class="col-right">
+    <div class="section-header">
+      <span class="section-title">📈 Performance</span>
+      <button class="btn btn-green btn-sm" onclick="showNewTrade()">+ Trade</button>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="statWinrate" style="color:var(--green)">{{ "%.0f"|format(stats.winrate) }}%</div>
+        <div class="stat-label">Winrate</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statTotal">{{ stats.total }}</div>
+        <div class="stat-label">Trades</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statPnl" style="color:{% if stats.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+          ${{ "%.4f"|format(stats.total_pnl) }}
+        </div>
+        <div class="stat-label">P&L Total</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statRR" style="color:var(--blue)">{{ stats.avg_rr }}x</div>
+        <div class="stat-label">R:R Moy.</div>
+      </div>
+    </div>
+
+    <div class="section-header" style="margin-top:0;">
+      <span class="section-title">📋 Trades Récents</span>
+    </div>
+    <div class="section-body" id="tradesList">
+      {% if stats.total == 0 %}
+      <div style="color:var(--muted);text-align:center;padding:20px;font-size:12px;">
+        Aucun trade enregistré.<br>Clique sur <strong>+ Trade</strong> pour commencer.
+      </div>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+
+<!-- ════════════════════════════════════════
+     MODAL — Nouveau Trade
+════════════════════════════════════════ -->
+<div class="modal-overlay" id="modalTrade">
+  <div class="modal">
+    <h3>📝 Enregistrer un Trade</h3>
+    <div class="modal-grid">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="modal-field">
+          <label class="modal-label">Paire</label>
+          <select class="modal-input" id="tPair">
+            <option>EURUSD</option><option>GBPUSD</option>
+            <option>USDJPY</option><option>USDCAD</option>
+          </select>
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Direction</label>
+          <select class="modal-input" id="tDir">
+            <option value="LONG">LONG (Achat)</option>
+            <option value="SHORT">SHORT (Vente)</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div class="modal-field">
+          <label class="modal-label">Entrée</label>
+          <input type="number" class="modal-input" id="tEntry" step="0.00001" placeholder="1.08500">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Stop Loss</label>
+          <input type="number" class="modal-input" id="tSL" step="0.00001" placeholder="1.08300">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Take Profit</label>
+          <input type="number" class="modal-input" id="tTP" step="0.00001" placeholder="1.08900">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="modal-field">
+          <label class="modal-label">Risque %</label>
+          <select class="modal-input" id="tRisk">
+            <option value="2">2%</option>
+            <option value="5" selected>5%</option>
+            <option value="10">10%</option>
+          </select>
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Pattern</label>
+          <select class="modal-input" id="tPattern">
+            <option>HAMMER</option><option>BULLISH ENGULFING</option>
+            <option>MORNING STAR</option><option>DOUBLE BOTTOM</option>
+            <option>DOUBLE TOP</option><option>SUPPORT</option><option>Autre</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-field">
+        <label class="modal-label">Notes</label>
+        <input type="text" class="modal-input" id="tNotes" placeholder="Pourquoi ce trade ?">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modalTrade')">Annuler</button>
+      <button class="btn btn-green" onclick="saveTrade()">✓ Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal MAJ Capital -->
+<div class="modal-overlay" id="modalBalance">
+  <div class="modal">
+    <h3>⚙ Mettre à Jour le Capital</h3>
+    <div class="modal-grid">
+      <div class="modal-field">
+        <label class="modal-label">Nouveau solde ($)</label>
+        <input type="number" class="modal-input" id="newBalance" step="0.01" placeholder="10.00">
+      </div>
+      <div class="modal-field">
+        <label class="modal-label">Note</label>
+        <input type="text" class="modal-input" id="balanceNote" placeholder="Dépôt, retrait...">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modalBalance')">Annuler</button>
+      <button class="btn btn-primary" onclick="updateBalance()">Mettre à Jour</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- ════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════ -->
+<script>
+"use strict";
+
+// ── État global ────────────────────────────
+let currentCandles = [];
+let currentSignals = [];
+let balance = {{ balance }};
+const TARGET = 1000;
+
+// ── Init ───────────────────────────────────
+document.addEventListener("DOMContentLoaded", () => {
+  checkTVStatus();
+  loadTrades();
+  calcPosition();
+  // Auto-refresh toutes les 60 secondes
+  setInterval(() => { loadSignals(); loadTrades(); updateStats(); }, 60000);
+  // Check TV status toutes les 30s
+  setInterval(checkTVStatus, 30000);
+  // Résoudre le canvas
+  resizeChart();
+  window.addEventListener("resize", resizeChart);
+});
+
+// ── TradingView Status ─────────────────────
+async function checkTVStatus() {
+  try {
+    // On essaie de pinger via notre propre backend
+    const r = await fetch("/api/stats", { signal: AbortSignal.timeout(3000) });
+    const data = await r.json();
+    document.getElementById("tvDot").classList.add("connected");
+    document.getElementById("tvStatusText").textContent = "Connecté";
+    updateBalanceDisplay(data.balance);
+  } catch {
+    document.getElementById("tvDot").classList.remove("connected");
+    document.getElementById("tvStatusText").textContent = "Serveur Flask démarré • TV non requis";
+  }
+}
+
+// ── Analyse ────────────────────────────────
+async function runAnalysis() {
+  const pair = document.getElementById("pairSelect").value;
+  const tf   = document.getElementById("tfSelect").value;
+  showToast("Analyse en cours…", "info");
+  try {
+    const r = await fetch("/api/analyze", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({pair, timeframe: tf})
+    });
+    const data = await r.json();
+    currentSignals = data.signals;
+    renderSignals(data.signals);
+    document.getElementById("chartPair").textContent = `${pair} ${tf}`;
+    showToast(`${data.signals.length} signal(s) détecté(s) sur ${data.candles_analyzed} bougies`, "success");
+    drawDemoChart(pair);
+  } catch(e) {
+    showToast("Erreur d'analyse : " + e.message, "error");
+  }
+}
+
+async function loadSignals() {
+  try {
+    const r = await fetch("/api/signals?limit=15");
+    currentSignals = await r.json();
+    renderSignals(currentSignals);
+  } catch {}
+}
+
+// ── Rendu Signaux ──────────────────────────
+function renderSignals(signals) {
+  const el = document.getElementById("signalsList");
+  if (!signals.length) {
+    el.innerHTML = `<div style="color:var(--muted);text-align:center;padding:20px;font-size:12px;">
+      Aucun signal actif.<br>Lance une analyse pour détecter les patterns.
+    </div>`;
+    return;
+  }
+
+  el.innerHTML = signals.map(s => {
+    const isLong   = s.direction === "LONG";
+    const confCls  = s.confidence >= 75 ? "conf-high" : s.confidence >= 60 ? "conf-med" : "conf-low";
+    const dirCls   = isLong ? "direction-long" : "direction-short";
+    const cardCls  = isLong ? "long" : "short";
+    const arrow    = isLong ? "▲" : "▼";
+
+    return `
+    <div class="signal-card ${cardCls}">
+      <div class="signal-top">
+        <div>
+          <div class="signal-pattern" style="color:${isLong?'var(--green)':'var(--red)'}">${s.pattern}</div>
+          <div class="signal-pair">${s.pair} · ${s.timeframe}</div>
+        </div>
+        <span class="confidence-badge ${confCls}">${s.confidence}%</span>
+      </div>
+      <span class="signal-direction ${dirCls}">${arrow} ${s.direction}</span>
+      <div class="signal-levels">
+        <div class="level-item">
+          <div class="level-label">Entrée</div>
+          <div class="level-value level-entry">${s.entry.toFixed(5)}</div>
+        </div>
+        <div class="level-item">
+          <div class="level-label">Stop Loss</div>
+          <div class="level-value level-sl">${s.sl.toFixed(5)}</div>
+        </div>
+        <div class="level-item">
+          <div class="level-label">TP1 (1:2)</div>
+          <div class="level-value level-tp">${s.tp1.toFixed(5)}</div>
+        </div>
+        <div class="level-item">
+          <div class="level-label">Risque</div>
+          <div class="level-value level-risk">${s.pips_risk} pips</div>
+        </div>
+      </div>
+      <div class="signal-desc">${s.description || ''}</div>
+      <div class="signal-actions">
+        <button class="btn btn-ghost btn-sm" onclick="tradeFromSignal(${JSON.stringify(s).replace(/"/g,'&quot;')})">
+          📋 Prendre ce trade
+        </button>
+        <button class="btn btn-ghost btn-sm" onclick="expireSignal(${s.id})">✕</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function tradeFromSignal(s) {
+  document.getElementById("tPair").value    = s.pair;
+  document.getElementById("tDir").value     = s.direction;
+  document.getElementById("tEntry").value   = s.entry;
+  document.getElementById("tSL").value      = s.sl;
+  document.getElementById("tTP").value      = s.tp1;
+  document.getElementById("tPattern").value = s.pattern;
+  showModal("modalTrade");
+}
+
+async function expireSignal(id) {
+  await fetch(`/api/signals/${id}/expire`, { method: "POST" });
+  loadSignals();
+}
+
+// ── Trades ────────────────────────────────
+async function loadTrades() {
+  try {
+    const r = await fetch("/api/trades");
+    const trades = await r.json();
+    renderTrades(trades);
+  } catch {}
+}
+
+function renderTrades(trades) {
+  const el = document.getElementById("tradesList");
+  if (!trades.length) return;
+  el.innerHTML = trades.slice(0, 15).map(t => {
+    const isOpen  = t.status === "OPEN";
+    const isWin   = t.status === "WIN";
+    const pnlCls  = isOpen ? "pnl-open" : isWin ? "pnl-win" : "pnl-loss";
+    const pnlTxt  = isOpen ? "OUVERT" : `${isWin ? "+" : ""}$${(t.pnl||0).toFixed(4)}`;
+    return `
+    <div class="trade-row">
+      <div>
+        <div class="trade-pair">${t.pair}</div>
+        <span class="trade-dir direction-${t.direction.toLowerCase()}">${t.direction}</span>
+        <div style="font-size:10px;color:var(--muted);">${t.pattern||''} · ${t.lot_size} lots</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="trade-pnl ${pnlCls}">${pnlTxt}</div>
+        <div style="font-size:10px;color:var(--muted);">R:R ${t.rr_ratio}x</div>
+        ${isOpen ? `<button class="btn btn-ghost btn-sm" style="margin-top:3px;"
+          onclick="closeTradePrompt(${t.id})">Clôturer</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function saveTrade() {
+  const data = {
+    pair      : document.getElementById("tPair").value,
+    direction : document.getElementById("tDir").value,
+    entry     : parseFloat(document.getElementById("tEntry").value),
+    sl        : parseFloat(document.getElementById("tSL").value),
+    tp        : parseFloat(document.getElementById("tTP").value),
+    risk_pct  : parseFloat(document.getElementById("tRisk").value),
+    pattern   : document.getElementById("tPattern").value,
+    notes     : document.getElementById("tNotes").value,
+  };
+  try {
+    const r = await fetch("/api/trades", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(data)
+    });
+    const res = await r.json();
+    closeModal("modalTrade");
+    loadTrades();
+    showToast(`Trade enregistré ✓ — ${res.lots} lots, risque $${res.risk_usd}`, "success");
+  } catch(e) { showToast("Erreur: " + e.message, "error"); }
+}
+
+async function closeTradePrompt(id) {
+  const price = prompt("Prix de clôture :");
+  if (!price) return;
+  const r = await fetch(`/api/trades/${id}/close`, {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({close_price: parseFloat(price)})
+  });
+  const data = await r.json();
+  loadTrades();
+  updateStats();
+  updateBalanceDisplay(data.new_balance);
+  showToast(`Trade clôturé — ${data.result} $${data.pnl > 0 ? "+" : ""}${data.pnl.toFixed(4)}`, data.result === "WIN" ? "success" : "error");
+}
+
+// ── Calculs Position ──────────────────────
+async function calcPosition() {
+  const riskPct = parseFloat(document.getElementById("riskPct").value);
+  const slPips  = parseFloat(document.getElementById("slPips").value) || 20;
+  const pair    = document.getElementById("calcPair").value;
+  const rr      = parseInt(document.getElementById("rrRatio").value);
+  try {
+    const r = await fetch(`/api/position_size?risk_pct=${riskPct}&sl_pips=${slPips}&pair=${pair}`);
+    const d = await r.json();
+    document.getElementById("rLotSize").textContent = d.lots + " lots";
+    document.getElementById("rRiskUsd").textContent = "$" + d.risk_usd;
+    document.getElementById("rTpPips").textContent  = (slPips * rr) + " pips";
+  } catch {}
+}
+
+// ── Roadmap ───────────────────────────────
+async function loadRoadmap() {
+  const riskPct = parseFloat(document.getElementById("riskPct").value);
+  const rr      = parseFloat(document.getElementById("rrRatio").value);
+  try {
+    const r = await fetch(`/api/roadmap?risk_pct=${riskPct}&rr=${rr}&winrate=60`);
+    const d = await r.json();
+    document.getElementById("roadmapTrades").textContent =
+      d.reached_target
+        ? `~${d.trades_needed} trades`
+        : `${d.trades_needed} trades (Capital insuffisant)`;
+
+    const table = document.getElementById("roadmapTable");
+    const rows = d.steps.slice(0,20).map(step => `
+      <span>${step.trade}</span>
+      <span class="${step.result === 'WIN' ? 'win' : 'loss'}">${step.result}</span>
+      <span class="${step.gain >= 0 ? 'win' : 'loss'}">${step.gain > 0 ? '+' : ''}$${step.gain}</span>
+      <span>$${step.balance}</span>
+    `).join("");
+    table.innerHTML = `
+      <span class="hdr">#</span><span class="hdr">Résultat</span>
+      <span class="hdr">Gain/Perte</span><span class="hdr">Capital</span>
+      ${rows}`;
+  } catch(e) { console.error(e); }
+}
+
+// ── Compte ────────────────────────────────
+async function updateBalance() {
+  const b = parseFloat(document.getElementById("newBalance").value);
+  const n = document.getElementById("balanceNote").value;
+  try {
+    await fetch("/api/account/update", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({balance: b, note: n})
+    });
+    updateBalanceDisplay(b);
+    closeModal("modalBalance");
+    showToast(`Capital mis à jour : $${b.toFixed(2)}`, "success");
+  } catch(e) { showToast("Erreur: " + e.message, "error"); }
+}
+
+function updateBalanceDisplay(b) {
+  balance = b;
+  document.getElementById("balanceDisplay").textContent = "$" + b.toFixed(2);
+  const pct = Math.min((b / TARGET) * 100, 100);
+  document.getElementById("progressFill").style.width = pct + "%";
+  document.getElementById("progressPct").textContent =
+    pct.toFixed(1) + "% — Objectif : $1 000";
+}
+
+async function updateStats() {
+  try {
+    const r = await fetch("/api/stats");
+    const d = await r.json();
+    document.getElementById("statWinrate").textContent = d.winrate + "%";
+    document.getElementById("statTotal").textContent   = d.total;
+    document.getElementById("statPnl").textContent     = "$" + (d.total_pnl||0).toFixed(4);
+    document.getElementById("statRR").textContent      = (d.avg_rr||0) + "x";
+    updateBalanceDisplay(d.balance);
+  } catch {}
+}
+
+// ── Chart Canvas ──────────────────────────
+function resizeChart() {
+  const canvas = document.getElementById("chart");
+  const wrap   = document.getElementById("chartWrap");
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+  if (currentCandles.length) renderChart(currentCandles);
+  else drawEmptyChart();
+}
+
+function drawEmptyChart() {
+  const canvas = document.getElementById("chart");
+  const ctx    = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "#0a0e1a";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#2a3a55";
+  ctx.font = "14px Segoe UI";
+  ctx.textAlign = "center";
+  ctx.fillText("Sélectionne une paire et clique sur ▶ Analyser", W/2, H/2);
+}
+
+function drawDemoChart(pair) {
+  // Génère des données visuelles réalistes pour le chart
+  const bases = {EURUSD:1.0850,GBPUSD:1.2650,USDJPY:149.50,USDCAD:1.3600,AUDUSD:0.6520};
+  const base  = bases[pair] || 1.0850;
+  const pip   = pair.includes("JPY") ? 0.01 : 0.0001;
+  const candles = [];
+  let price = base;
+  const now  = Date.now();
+
+  for (let i = 0; i < 80; i++) {
+    const v  = pip * (8 + Math.random() * 17);
+    const o  = price;
+    const c  = o + (Math.random() - 0.48) * v * 2;
+    const h  = Math.max(o, c) + Math.random() * v;
+    const l  = Math.min(o, c) - Math.random() * v;
+    candles.push({open:o, high:h, low:l, close:c, ts: now - (80-i)*3600000});
+    price = c;
+  }
+  currentCandles = candles;
+  renderChart(candles);
+  const last = candles[candles.length-1];
+  const prev = candles[candles.length-2];
+  const chg  = ((last.close - prev.close) / prev.close * 100);
+  document.getElementById("chartPrice").textContent = last.close.toFixed(pair.includes("JPY") ? 3 : 5);
+  document.getElementById("chartChange").innerHTML  =
+    `<span class="${chg >= 0 ? 'change-up' : 'change-down'}">${chg >= 0 ? '+' : ''}${chg.toFixed(3)}%</span>`;
+}
+
+function renderChart(candles) {
+  const canvas = document.getElementById("chart");
+  const ctx    = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const PAD = { top:30, bottom:30, left:10, right:80 };
+  const chartW = W - PAD.left - PAD.right;
+  const chartH = H - PAD.top - PAD.bottom;
+
+  ctx.fillStyle = "#0a0e1a";
+  ctx.fillRect(0, 0, W, H);
+
+  const prices  = candles.flatMap(c => [c.high, c.low]);
+  const minP    = Math.min(...prices);
+  const maxP    = Math.max(...prices);
+  const range   = maxP - minP || 0.001;
+
+  const toY = p => PAD.top + chartH - ((p - minP) / range * chartH);
+  const cw  = Math.max(2, Math.floor(chartW / candles.length) - 1);
+  const cx  = (i) => PAD.left + i * (chartW / candles.length) + (chartW / candles.length / 2);
+
+  // Grid lignes horizontales
+  ctx.strokeStyle = "#1a2236";
+  ctx.lineWidth   = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y   = PAD.top + (chartH / 5) * i;
+    const val = maxP - (range / 5) * i;
+    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(W - PAD.right, y); ctx.stroke();
+    ctx.fillStyle = "#2a3a55"; ctx.font = "10px monospace"; ctx.textAlign = "left";
+    ctx.fillText(val.toFixed(5), W - PAD.right + 4, y + 3);
+  }
+
+  // Bougies
+  candles.forEach((c, i) => {
+    const x  = cx(i);
+    const yO = toY(c.open), yC = toY(c.close);
+    const yH = toY(c.high), yL = toY(c.low);
+    const bull = c.close >= c.open;
+    const col  = bull ? "#10b981" : "#ef4444";
+
+    // Mèche
+    ctx.strokeStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, yH); ctx.lineTo(x, yL); ctx.stroke();
+
+    // Corps
+    ctx.fillStyle = bull ? "rgba(16,185,129,0.8)" : "rgba(239,68,68,0.8)";
+    const bodyY  = Math.min(yO, yC);
+    const bodyH  = Math.max(1, Math.abs(yO - yC));
+    const hw     = Math.max(1, cw / 2);
+    ctx.fillRect(x - hw, bodyY, hw * 2, bodyH);
+    ctx.strokeStyle = col;
+    ctx.strokeRect(x - hw, bodyY, hw * 2, bodyH);
+  });
+
+  // Ligne du dernier prix
+  const last = candles[candles.length - 1];
+  const lastY = toY(last.close);
+  ctx.strokeStyle = last.close >= last.open ? "#10b981" : "#ef4444";
+  ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(PAD.left, lastY); ctx.lineTo(W - PAD.right, lastY); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// ── Modals ────────────────────────────────
+function showModal(id)  { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+function showNewTrade() { showModal("modalTrade"); }
+function showUpdateBalance() {
+  document.getElementById("newBalance").value = balance.toFixed(2);
+  showModal("modalBalance");
+}
+
+// Fermer modals en cliquant dehors
+document.querySelectorAll(".modal-overlay").forEach(el => {
+  el.addEventListener("click", e => { if (e.target === el) el.classList.remove("open"); });
+});
+
+// ── Toasts ────────────────────────────────
+function showToast(msg, type="info") {
+  const el  = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+drawEmptyChart();
+</script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+//@version=5
+// ═══════════════════════════════════════════════════════════
+//  FOREX AI — Détection de Patterns (compte gratuit OK)
+//  Auteur   : ForexAI Dashboard
+//  Version  : 1.0
+//  Patterns : Double Top/Bottom, Support/Résistance,
+//             Hammer, Bullish Engulfing, Morning Star, Doji
+// ═══════════════════════════════════════════════════════════
+indicator("ForexAI — Patterns & S/R", overlay=true, max_lines_count=500, max_labels_count=500)
+
+// ─────────────────────────────────────────────
+//  PARAMÈTRES
+// ─────────────────────────────────────────────
+grp1 = "Support & Résistance"
+sr_lookback   = input.int(50,  "Lookback S/R (bougies)",     group=grp1, minval=20, maxval=200)
+sr_tolerance  = input.float(0.003, "Tolérance S/R (%)",      group=grp1, step=0.001)
+sr_min_touch  = input.int(2,   "Touches minimum",            group=grp1, minval=2)
+show_sr       = input.bool(true,  "Afficher S/R",            group=grp1)
+
+grp2 = "Double Top / Bottom"
+dt_tolerance  = input.float(0.003, "Tolérance Double Top (%)", group=grp2, step=0.001)
+dt_lookback   = input.int(30,  "Lookback Double Top",        group=grp2, minval=10)
+show_dt       = input.bool(true, "Afficher Double Top/Bot",  group=grp2)
+
+grp3 = "Chandeliers"
+show_hammer   = input.bool(true,  "Afficher Hammer",         group=grp3)
+show_engulf   = input.bool(true,  "Afficher Bullish Engulfing", group=grp3)
+show_star     = input.bool(true,  "Afficher Morning Star",   group=grp3)
+show_doji     = input.bool(true,  "Afficher Doji",           group=grp3)
+
+grp4 = "Alertes"
+alert_patterns = input.bool(true, "Alertes pour tous patterns", group=grp4)
+
+// ─────────────────────────────────────────────
+//  COULEURS
+// ─────────────────────────────────────────────
+C_SUPPORT    = color.new(#10b981, 30)   // Vert support
+C_RESIST     = color.new(#ef4444, 30)   // Rouge résistance
+C_DT         = color.new(#f59e0b, 0)    // Doré double top
+C_DB         = color.new(#3b82f6, 0)    // Bleu double bottom
+C_HAMMER     = color.new(#10b981, 0)
+C_ENGULF     = color.new(#10b981, 0)
+C_STAR       = color.new(#8b5cf6, 0)
+C_DOJI       = color.new(#64748b, 0)
+
+// ─────────────────────────────────────────────
+//  SUPPORT & RÉSISTANCE AUTOMATIQUES
+// ─────────────────────────────────────────────
+// Détecter les sommets locaux (résistances)
+isLocalHigh(n) =>
+    high[n] > high[n+1] and high[n] > high[n+2] and
+    high[n] > high[n-1] and high[n] > high[n-2]
+
+// Détecter les creux locaux (supports)
+isLocalLow(n) =>
+    low[n] < low[n+1] and low[n] < low[n+2] and
+    low[n] < low[n-1] and low[n] < low[n-2]
+
+// Compter les touches d'un niveau
+countTouches(lvl, tolerance) =>
+    count = 0
+    for i = 0 to sr_lookback - 1
+        if math.abs(high[i] - lvl) / lvl < tolerance or
+           math.abs(low[i]  - lvl) / lvl < tolerance
+            count += 1
+    count
+
+// Tracer les lignes S/R
+var line sr_lines[] = array.new_line()
+
+if show_sr and barstate.islast
+    // Effacer les anciennes lignes
+    for l in sr_lines
+        line.delete(l)
+    array.clear(sr_lines)
+
+    // Résistances
+    for i = 2 to sr_lookback - 2
+        if isLocalHigh(i)
+            lvl    = high[i]
+            touches = countTouches(lvl, sr_tolerance)
+            if touches >= sr_min_touch
+                ln = line.new(bar_index[i], lvl, bar_index, lvl,
+                              color=C_RESIST, width=1, style=line.style_dashed)
+                array.push(sr_lines, ln)
+                label.new(bar_index, lvl, "R " + str.tostring(touches) + "x",
+                          style=label.style_label_left,
+                          color=color.new(#ef4444, 80),
+                          textcolor=#ef4444, size=size.tiny)
+
+    // Supports
+    for i = 2 to sr_lookback - 2
+        if isLocalLow(i)
+            lvl    = low[i]
+            touches = countTouches(lvl, sr_tolerance)
+            if touches >= sr_min_touch
+                ln = line.new(bar_index[i], lvl, bar_index, lvl,
+                              color=C_SUPPORT, width=1, style=line.style_dashed)
+                array.push(sr_lines, ln)
+                label.new(bar_index, lvl, "S " + str.tostring(touches) + "x",
+                          style=label.style_label_left,
+                          color=color.new(#10b981, 80),
+                          textcolor=#10b981, size=size.tiny)
+
+// ─────────────────────────────────────────────
+//  DOUBLE TOP
+// ─────────────────────────────────────────────
+var float peak1_price  = na
+var int   peak1_bar    = na
+var bool  dt_detected  = false
+
+// Détecter le 1er sommet
+if not na(high[5]) and isLocalHigh(5)
+    peak1_price := high[5]
+    peak1_bar   := bar_index[5]
+    dt_detected := false
+
+// Détecter le 2ème sommet et valider le Double Top
+dt_signal = false
+dt_neckline = na
+
+if show_dt and not na(peak1_price) and not dt_detected
+    if isLocalHigh(1)
+        peak2 = high[1]
+        diff  = math.abs(peak1_price - peak2) / peak1_price
+
+        if diff <= dt_tolerance and (bar_index[1] - peak1_bar) >= 5
+            // Trouver la vallée entre les deux sommets
+            valley_low = 999999.0
+            start_bar  = bar_index - peak1_bar
+            for i = 2 to math.min(start_bar, 50) - 1
+                if low[i] < valley_low
+                    valley_low := low[i]
+
+            if valley_low < math.min(peak1_price, peak2) * 0.998
+                dt_neckline := valley_low
+                dt_signal   := true
+                dt_detected := true
+
+if dt_signal and not na(dt_neckline)
+    // Tracer le pattern
+    label.new(bar_index[1], high[1] + syminfo.mintick * 10,
+              "⚠ DOUBLE TOP\nEntrée: " + str.tostring(dt_neckline, "#.#####") +
+              "\nSL: " + str.tostring(high[1] * 1.001, "#.#####"),
+              style=label.style_label_down,
+              color=color.new(C_DT, 10),
+              textcolor=color.white, size=size.small)
+
+    // Tracer la neckline
+    line.new(bar_index - 30, dt_neckline, bar_index, dt_neckline,
+             color=C_DT, width=2, style=line.style_solid)
+
+    if alert_patterns
+        alert("⚠️ DOUBLE TOP détecté sur " + syminfo.ticker +
+              " " + timeframe.period +
+              " | Entrée COURT: " + str.tostring(dt_neckline, "#.#####"), alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────────
+//  DOUBLE BOTTOM
+// ─────────────────────────────────────────────
+var float trough1_price = na
+var int   trough1_bar   = na
+var bool  db_detected   = false
+
+if not na(low[5]) and isLocalLow(5)
+    trough1_price := low[5]
+    trough1_bar   := bar_index[5]
+    db_detected   := false
+
+db_signal = false
+db_neckline = na
+
+if show_dt and not na(trough1_price) and not db_detected
+    if isLocalLow(1)
+        trough2 = low[1]
+        diff    = math.abs(trough1_price - trough2) / trough1_price
+
+        if diff <= dt_tolerance and (bar_index[1] - trough1_bar) >= 5
+            neck_high = 0.0
+            start_bar = bar_index - trough1_bar
+            for i = 2 to math.min(start_bar, 50) - 1
+                if high[i] > neck_high
+                    neck_high := high[i]
+
+            if neck_high > math.max(trough1_price, trough2) * 1.002
+                db_neckline := neck_high
+                db_signal   := true
+                db_detected := true
+
+if db_signal and not na(db_neckline)
+    label.new(bar_index[1], low[1] - syminfo.mintick * 10,
+              "✅ DOUBLE BOTTOM\nEntrée: " + str.tostring(db_neckline, "#.#####") +
+              "\nSL: " + str.tostring(low[1] * 0.999, "#.#####"),
+              style=label.style_label_up,
+              color=color.new(C_DB, 10),
+              textcolor=color.white, size=size.small)
+
+    line.new(bar_index - 30, db_neckline, bar_index, db_neckline,
+             color=C_DB, width=2)
+
+    if alert_patterns
+        alert("✅ DOUBLE BOTTOM détecté sur " + syminfo.ticker +
+              " " + timeframe.period +
+              " | Entrée LONG: " + str.tostring(db_neckline, "#.#####"), alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────────
+//  HAMMER (Marteau)
+// ─────────────────────────────────────────────
+body        = math.abs(close - open)
+full_range  = high - low
+upper_wick  = high - math.max(open, close)
+lower_wick  = math.min(open, close) - low
+
+is_hammer = show_hammer and
+            full_range > 0 and
+            body / full_range < 0.35 and
+            lower_wick / full_range > 0.60 and
+            upper_wick / full_range < 0.10
+
+if is_hammer
+    label.new(bar_index, low - syminfo.mintick * 5,
+              "🔨", style=label.style_label_up,
+              color=color.new(C_HAMMER, 80),
+              textcolor=C_HAMMER, size=size.normal)
+    if alert_patterns
+        alert("🔨 HAMMER sur " + syminfo.ticker + " " + timeframe.period +
+              " | Prix: " + str.tostring(close, "#.#####"), alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────────
+//  BULLISH ENGULFING
+// ─────────────────────────────────────────────
+is_engulfing = show_engulf and
+               close[1] < open[1] and           // Bougie bearish précédente
+               close > open and                  // Bougie bullish actuelle
+               open < close[1] and              // Ouvre en dessous du close[1]
+               close > open[1]                  // Clôture au-dessus du open[1]
+
+if is_engulfing
+    label.new(bar_index, low - syminfo.mintick * 5,
+              "⚡ ENGULF", style=label.style_label_up,
+              color=color.new(C_ENGULF, 70),
+              textcolor=C_ENGULF, size=size.small)
+    if alert_patterns
+        alert("⚡ BULLISH ENGULFING sur " + syminfo.ticker + " " + timeframe.period +
+              " | Entrée: " + str.tostring(close, "#.#####"), alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────────
+//  MORNING STAR
+// ─────────────────────────────────────────────
+body0 = math.abs(close[2] - open[2])
+body1 = math.abs(close[1] - open[1])
+body2 = math.abs(close   - open)
+rng0  = high[2] - low[2]
+rng2  = high    - low
+
+is_morning_star = show_star and
+                  close[2] < open[2] and         // 1re bougie: bearish
+                  rng0 > 0 and body0 / rng0 > 0.5 and  // Grande bougie bearish
+                  body1 / (high[1]-low[1]) < 0.3 and   // 2e bougie: petite (indécision)
+                  close > open and                // 3e bougie: bullish
+                  close > (open[2] + close[2]) / 2      // Clôture > mi-bougie bearish
+
+if is_morning_star
+    label.new(bar_index, low[1] - syminfo.mintick * 5,
+              "⭐ MORNING STAR", style=label.style_label_up,
+              color=color.new(C_STAR, 70),
+              textcolor=C_STAR, size=size.small)
+    if alert_patterns
+        alert("⭐ MORNING STAR sur " + syminfo.ticker + " " + timeframe.period +
+              " | Signal haussier fort! Entrée: " + str.tostring(close, "#.#####"),
+              alert.freq_once_per_bar)
+
+// ─────────────────────────────────────────────
+//  DOJI
+// ─────────────────────────────────────────────
+is_doji = show_doji and
+          full_range > 0 and
+          body / full_range < 0.10
+
+if is_doji
+    label.new(bar_index, high + syminfo.mintick * 3,
+              "✦", style=label.style_label_down,
+              color=color.new(C_DOJI, 80),
+              textcolor=C_DOJI, size=size.tiny)
+
+// ─────────────────────────────────────────────
+//  AFFICHAGE TABLE RÉSUMÉ
+// ─────────────────────────────────────────────
+var table info = table.new(position.top_right, 2, 6, bgcolor=color.new(#0a0e1a, 20), border_width=1)
+
+if barstate.islast
+    table.cell(info, 0, 0, "ForexAI Patterns", text_color=#f59e0b, text_size=size.small, bgcolor=color.new(#111827,10))
+    table.cell(info, 1, 0, syminfo.ticker + " " + timeframe.period, text_color=#64748b, text_size=size.tiny)
+
+    table.cell(info, 0, 1, "🔨 Hammer",    text_color=is_hammer ? #10b981 : #64748b, text_size=size.tiny)
+    table.cell(info, 1, 1, is_hammer ? "✓ DÉTECTÉ" : "—", text_color=is_hammer ? #10b981 : #2a3a55, text_size=size.tiny)
+
+    table.cell(info, 0, 2, "⚡ Engulfing", text_color=is_engulfing ? #10b981 : #64748b, text_size=size.tiny)
+    table.cell(info, 1, 2, is_engulfing ? "✓ DÉTECTÉ" : "—", text_color=is_engulfing ? #10b981 : #2a3a55, text_size=size.tiny)
+
+    table.cell(info, 0, 3, "⭐ Morning Star", text_color=is_morning_star ? #8b5cf6 : #64748b, text_size=size.tiny)
+    table.cell(info, 1, 3, is_morning_star ? "✓ DÉTECTÉ" : "—", text_color=is_morning_star ? #8b5cf6 : #2a3a55, text_size=size.tiny)
+
+    table.cell(info, 0, 4, "⚠ Double Top",  text_color=dt_signal ? #f59e0b : #64748b, text_size=size.tiny)
+    table.cell(info, 1, 4, dt_signal ? "✓ ALERTE" : "—", text_color=dt_signal ? #f59e0b : #2a3a55, text_size=size.tiny)
+
+    table.cell(info, 0, 5, "✅ Double Bot.", text_color=db_signal ? #3b82f6 : #64748b, text_size=size.tiny)
+    table.cell(info, 1, 5, db_signal ? "✓ ALERTE" : "—", text_color=db_signal ? #3b82f6 : #2a3a55, text_size=size.tiny)
